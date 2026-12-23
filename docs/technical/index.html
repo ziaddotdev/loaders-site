@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>توثيق تقني - LOADERS</title>
+<meta name="description" content="التوثيق التقني للودرز: البنية، البناء من المصدر، الـrelease workflow، مفتاح التوقيع، تحديث المحرك والاسترجاع، وإضافة ميزة من غير ما تكسر مسار التحديث.">
+<meta name="theme-color" content="#101010">
+<link rel="canonical" href="https://loaders.ziad.devs.li/docs/technical/">
+<link rel="icon" type="image/svg+xml" href="/l-mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="/"><img src="/l-mark.svg" alt="">LOADERS</a>
+    <span class="chip">docs</span>
+    <nav class="bar-links">
+      <a href="/docs/">نظرة عامة</a>
+      <a href="/docs/guide/">دليل الاستخدام</a>
+      <a href="/docs/technical/" aria-current="page">توثيق تقني</a>
+      <a href="/">الموقع</a>
+    </nav>
+  </div>
+</header>
+
+<div class="shell">
+
+<details class="toc" open>
+  <summary>محتويات الصفحة</summary>
+  <ol>
+    <li><a href="#overview">نظرة عامة</a></li>
+    <li><a href="#layout">البنية والملفات</a></li>
+    <li><a href="#build">البناء من المصدر</a></li>
+    <li><a href="#release">الـrelease workflow</a></li>
+    <li><a href="#signing">مفتاح التوقيع</a></li>
+    <li><a href="#engine">تحديث المحرك والاسترجاع</a></li>
+    <li><a href="#site">الموقع والأصول</a></li>
+    <li><a href="#feature">إضافة ميزة بأمان</a></li>
+    <li><a href="#tests">الاختبارات</a></li>
+  </ol>
+</details>
+
+<main class="doc">
+
+<p class="eyebrow">توثيق تقني</p>
+<h1>كود لودرز: بنيته، إصداره، ومحركه</h1>
+<p class="lead">الصفحة دي مكتوبة للي هيفتح الكود ويعدّل فيه. الهدف منها إنك تعرف البنية قبل ما تلمسها، وإيه الحاجات اللي مش مسموح تتغير، وليه. كل رقم هنا متأكد منه من الملفات نفسها على الفرع <code>main</code> عند النسخة 1.2.0.</p>
+
+<h2 id="overview">نظرة عامة</h2>
+<p>لودرز تطبيق أندرويد بوحدة Gradle واحدة، مكتوب بـ Kotlin، وواجهته Jetpack Compose. الحاجات اللي بتخليه يشتغل فعلًا تلاتة: محرك استخراج (<code>yt-dlp</code> على Python مدمج)، دمج (<code>FFmpeg</code>)، وطبقة أندرويد بتخلّي التنزيل يكمّل والجهاز مقفول.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>الحاجة</th><th>القيمة</th></tr></thead>
+  <tbody>
+    <tr><td><code>applicationId</code></td><td><code>com.ziadev.loaders</code></td></tr>
+    <tr><td>namespace / الباكدج</td><td><code>com.loadz</code></td></tr>
+    <tr><td>النسخة</td><td><code>versionName 1.2.0</code> · <code>versionCode 3</code></td></tr>
+    <tr><td>SDK</td><td><code>compileSdk 37</code> (minor 1) · <code>targetSdk 36</code> · <code>minSdk 24</code></td></tr>
+    <tr><td>المعماريات</td><td><code>arm64-v8a</code> · <code>x86_64</code></td></tr>
+    <tr><td>الحجم</td><td>الحجم الكامل ~32,000 سطر Kotlin في 113 ملف</td></tr>
+  </tbody>
+</table>
+</div>
+<p>في نقطة تصميم مقصودة: مفيش DI framework. فيه <code>AppContainer</code> بيعمل wiring يدوي، والشاشات مبتكلمش yt-dlp مباشرة أبدًا — كل حاجة بتعدّي على عقد <code>DownloadEngine</code> في <code>domain/engine</code>. ده اللي بيخلّي المحرك قابل للاستبدال من غير ما تلمس شاشة.</p>
+
+<h2 id="layout">البنية والملفات</h2>
+<p>الطبقات من فوق لتحت:</p>
+<pre><code>ui/          Compose screens, shared components, theme
+domain/      models, format rules, contracts — no Android UI code
+data/        Room database, DataStore settings, repositories
+engine/      the yt-dlp engine and the per-platform providers
+media/       FFmpeg merge and MediaStore saving
+download/    queue manager, foreground service, boot receiver
+browser/     the in-app browser (WebView, tabs, history, bookmarks)
+updates/     component update checks, verification, rollback
+core/        error mapping, diagnostics log, locale, network monitor</code></pre>
+<p>وتحت <code>app/src/main/java/com/loadz</code> بالتفصيل:</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>المسار</th><th>فيه إيه</th></tr></thead>
+  <tbody>
+    <tr><td><code>LoadersApplication.kt</code> · <code>MainActivity.kt</code> · <code>ExternalShareActivity.kt</code> · <code>AppContainer.kt</code></td><td>بدء التطبيق، مضيف Compose والتنقل، مدخل شيت المشاركة، وحاوية التبعيات</td></tr>
+    <tr><td><code>browser/</code></td><td>WebView pool وتبويبات، سجل ومفضلة، وعملاء WebView</td></tr>
+    <tr><td><code>core/</code></td><td>تحليل روابط التطبيق، حراسة الروابط والشبكة، الفورماترات، سجل التشخيص، أنواع الأخطاء</td></tr>
+    <tr><td><code>data/</code></td><td>Room، المستودعات، وإعدادات DataStore</td></tr>
+    <tr><td><code>domain/</code></td><td>الموديلات والعقود، وقواعد اختيار الصيغة في <code>domain/format/FormatSelectionRules.kt</code></td></tr>
+    <tr><td><code>download/</code></td><td>الخدمة في المقدمة، مدير الطابور، ومستقبل إعادة التشغيل</td></tr>
+    <tr><td><code>engine/</code></td><td>تنفيذ yt-dlp، خيارات البناء، والتوجيه لكل منصة في <code>engine/routing/</code></td></tr>
+    <tr><td><code>media/</code></td><td>الحفظ عن طريق MediaStore، ودمج FFmpeg (<code>FfmpegMediaMerger.kt</code>)</td></tr>
+    <tr><td><code>updates/</code></td><td>مدير تحديث المكونات، فحص السلامة، والاسترجاع</td></tr>
+    <tr><td><code>ui/screens/</code></td><td>الرئيسية، التنزيلات، المكتبة، الإعدادات، المكونات، التشخيص، التراخيص</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>ليه التنفيذيات اسمها <code>lib*.so</code></h3>
+<p>أندرويد 10 وأحدث بيرفض تشغيل ملف من مجلد بيانات التطبيق، وبيرفض كمان تحميل مكتبة من هناك. المجلد الوحيد اللي مسموح بالتشغيل منه هو مجلد المكتبات الأصلية، والمُحزِّم بيحط فيه الملفات اللي اسمها <code>lib*.so</code> بس. عشان كده الـinterpreter و<code>ffmpeg</code> و<code>ffprobe</code> كلهم بيتشحنوا بالاسم ده، ومحتاجين إعداد واحد في <code>app/build.gradle.kts</code>:</p>
+<pre><code>packaging { jniLibs { useLegacyPackaging = true } }</code></pre>
+<p>المانيفست المصدر مش بيعلن <code>android:extractNativeLibs</code>؛ الإعداد ده هو اللي بيحطه في المانيفست المدموج. لو شلت البلوك، المحرك مش هيقدر يبدأ.</p>
+
+<h3>التوجيه لكل منصة</h3>
+<p><code>PlatformRouter</code> بيقرر مين يتعامل مع الرابط. يوتيوب وPinterest ليهم providers خاصة (الأول لتحديات التوقيع وfragments، والتاني للـpins اللي بتحوّل لصورة أو فيديو صامت أو redirect)، وأي حاجة تانية بتروح <code>GenericYtDlpProvider</code> اللي بيبعت أي رابط <code>http</code>/<code>https</code> صالح للمحرك من غير قائمة دومينات مسموحة.</p>
+<div class="note">
+  <p><strong>Pinterest متوقف حاليًا:</strong> <code>RoutedDownloadEngine</code> بيرمي <code>PINTEREST_PAUSED</code> لكل طلب Pinterest قبل ما يوصل للـprovider. الكود موجود، بس مسدود بقرار مؤقت لحد ما الاستخراج يتصلح.</p>
+</div>
+
+<h2 id="build">البناء من المصدر</h2>
+<p>النسخ مثبّتة في <code>gradle/libs.versions.toml</code> و<code>gradle/wrapper/gradle-wrapper.properties</code>. متغيّرهاش لوحدك من غير سبب، ولما تغيّرها غيّرها كلها مع بعض.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>الأداة</th><th>النسخة</th></tr></thead>
+  <tbody>
+    <tr><td>JDK</td><td>17 أو أحدث</td></tr>
+    <tr><td>Gradle</td><td>9.6.0 (الـwrapper بيتحقق من <code>distributionSha256Sum</code>)</td></tr>
+    <tr><td>AGP</td><td>9.5.3</td></tr>
+    <tr><td>Kotlin</td><td>2.5.0</td></tr>
+    <tr><td>KSP</td><td>2.3.16</td></tr>
+    <tr><td>Compose BOM</td><td>2026.12.00</td></tr>
+    <tr><td>Room</td><td>2.8.5</td></tr>
+    <tr><td>WorkManager</td><td>2.12.0</td></tr>
+    <tr><td>youtubedl-android</td><td>0.18.1 (<code>io.github.junkfood02.youtubedl-android</code>: <code>library</code> + <code>ffmpeg</code>)</td></tr>
+    <tr><td>Android SDK</td><td>Platform 37.1 + build-tools</td></tr>
+  </tbody>
+</table>
+</div>
+<pre><code># debug
+./gradlew :app:assembleDebug
+
+# release (needs a keystore, see the signing section)
+export KEYSTORE_PATH=/absolute/path/to/upload-key.jks
+export STORE_PASSWORD=...
+export KEY_PASSWORD=...
+./gradlew :app:assembleRelease
+
+# tests
+./gradlew :app:testDebugUnitTest
+./gradlew :app:connectedDebugAndroidTest</code></pre>
+<p>الـdebug APK بيطلع في <code>app/build/outputs/apk/debug/</code>. مفيش مفاتيح API ولا حساب مطلوب للبناء: الحاجة الوحيدة اللي بيتكلمها هي Maven Central وGoogle Maven. الـSecrets plugin بيتقرا <code>.env</code> ويرجع لـ<code>.env.example</code>، فمجلد نضيف بيبني عادي.</p>
+
+<h3>حاجات هتعضّك</h3>
+<ul>
+  <li><strong><code>useLegacyPackaging</code></strong> — أشهر سبب إن clone جديد يبني وبعدين يفشل وقت التشغيل.</li>
+  <li><strong>حجم الباينري</strong> — المحرك جايب Python وFFmpeg لكل معمارية. في الشغل اليومي، ضيّق <code>abiFilters</code> على <code>arm64-v8a</code> بس.</li>
+  <li><strong>صفحات 16 كيلوبايت</strong> — لو أعدت بناء أي مكتبة أصلية، لازم تتlink بـ<code>-Wl,-z,max-page-size=16384</code>، وإلا أجهزة أندرويد 15 بصفحات 16KB هترفض تحمّلها.</li>
+  <li><strong>مفيش <code>google-services.json</code></strong> — مش مطلوب. إضافة Google Services معلنة في الـcatalog بس مش مطبقة على التطبيق.</li>
+</ul>
+
+<h2 id="release">الـrelease workflow</h2>
+<p>ملف واحد: <code>.github/workflows/release.yml</code>، وبيشتغل يدوي بـ<code>workflow_dispatch</code> بمدخلين:</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>المدخل</th><th>الوظيفة</th></tr></thead>
+  <tbody>
+    <tr><td><code>version</code></td><td>اسم النسخة، زي <code>1.3.0</code>. لازم يكون هو نفسه <code>versionName</code> في <code>app/build.gradle.kts</code>، ومعاه <code>versionCode</code> مرفوع.</td></tr>
+    <tr><td><code>publish</code></td><td>لو مفعّل، بيتعمل GitHub release للنسخة دي. لو مقفول، الـworkflow بيبني ويتحقق وبس.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>الخطوات بالترتيب، وكل واحدة فيها قرار مقصود:</p>
+<ol class="steps">
+  <li><strong>رفض نسخة مش موجودة في البيلد.</strong> الخطوة بتـgrep على <code>versionName = "&lt;input&gt;"</code> في ملف الـGradle. لو مش موجود، بتفشل قبل ما تبني حاجة. ده بيمنع APK بيقول 1.3.0 وهو مبني من كود 1.2.0.</li>
+  <li><strong>استرجاع الـkeystore من الأسرار.</strong> <code>KEYSTORE_BASE64</code> و<code>STORE_PASSWORD</code> و<code>KEY_PASSWORD</code>. لو الأول فاضي، الـjob بيقف بدل ما يبني APK موقّع بمفتاح debug.</li>
+  <li><strong>استخدام المفتاح الموجود فعلًا.</strong> البيلد بيثبّت الـalias <code>upload</code>. لو الـkeystore جايب المفتاح باسم تاني، الخطوة بتقرا الـalias الحقيقي وتعمل <code>changealias</code> لـ<code>upload</code>، وبترفض keystore فيه أكتر من مفتاح خاص واحد.</li>
+  <li><strong>البناء والفحص.</strong> <code>assembleRelease</code>، وبعدها طباعة الحجم وSHA-256 و<code>aapt2 dump badging</code>.</li>
+  <li><strong>التحقق من الشهادة</strong> — أهم خطوة، وتفصيلها تحت.</li>
+  <li><strong>النشر</strong> لما <code>publish</code> يكون مفعّل: <code>gh release create v&lt;version&gt;</code> والـAPK مرفق، والـtag على نفس الـcommit اللي اتبنى منه. يعني الـtag مستحيل يشاور على كود غير اللي الـAPK اتبني منه.</li>
+  <li><strong>مسح الـkeystore من الـrunner</strong> بخطوة <code>if: always()</code>.</li>
+</ol>
+
+<h3>ليه فحص الشهادة موجود</h3>
+<p>أندرويد بيرفض تثبيت تحديث لو الـAPK الجديد موقّع بمفتاح مختلف عن المثبّت. يعني APK موقّع غلط مش "نسخة فيها مشكلة" — هو نسخة محدش يقدر يثبّتها فوق القديمة، واللي هيجرّب لازم يمسح التطبيق ويفقد مكتبته وإعداداته.</p>
+<p>الـworkflow بيقارن بصمة شهادة الـAPK اللي اتبنى بالبصمة المنشورة:</p>
+<pre><code>RELEASE_CERT_SHA256: 75116e8e98f22371d036bc2b84f5b011793c74ef272b3451c1eea4541c9bbfbb</code></pre>
+<p>لو مختلفتش، الـjob بيفشل والنسخة مبتنشرش. الفحص ده هو اللي بيمنع أسوأ حاجة ممكن تحصل في المشروع: إصدار بيكسر سلسلة التحديث.</p>
+<div class="note">
+  <p><strong>الـR8 مقفول دلوقتي:</strong> <code>isMinifyEnabled = false</code> و<code>isShrinkResources = false</code> في نوع البيلد release. ده مقصود بعد باج R8 اللي وصل للمستخدمين في نسخة قديمة. لو هتفتحه تاني، لازم تجرّب نسخة release موقّعة على جهاز فعلي قبل ما تنشر — مش debug build.</p>
+</div>
+
+<h2 id="signing">مفتاح التوقيع</h2>
+<p>المفتاح هو هوية التطبيق. اللي معاه المفتاح هو اللي يقدر ينشر تحديث لأي حد مثبّت لودرز. القواعد قصيرة وصارمة:</p>
+<ul>
+  <li><strong>المفتاح ما بيتغيرش أبدًا.</strong> مش "يتجدد"، مش "يتعمل واحد جديد أحسن" — لو اتغير، كل المستخدمين الحاليين لازم يمسحوا التطبيق عشان ياخدوا أي نسخة جديدة، ومش هيعرفوا يحدّثوا تلقائيًا تاني.</li>
+  <li><strong>مفيش keystore في الريبو، ومفيش واحد يتحط فيه.</strong> الـCI بيجيب الملف من الأسرار ويمسحه بعد الشغل.</li>
+  <li><strong>نسختين احتياطيتين على الأقل</strong>، في مكانين مختلفين، ومعاهم الباسورد في مدير باسوردات. لو المفتاح ضاع، مفيش استرجاع: المشروع بيتقفل على النسخة اللي عند الناس، ومش هتقدر تنشر تحديث تاني.</li>
+  <li><strong>الـalias</strong> اللي البيلد بيثبّته هو <code>upload</code>. لو عندك keystore قديم باسم تاني، الـworkflow بيتعامل مع ده، بس الأفضل تخليه <code>upload</code> من الأول.</li>
+</ul>
+<p>بصمة الشهادة اللي لازم تتطابق، وبتظهر في مخرجات <code>apksigner verify --print-certs</code>:</p>
+<pre><code>SHA-256: 75:11:6E:8E:98:F2:23:71:D0:36:BC:2B:84:F5:B0:11:79:3C:74:EF:27:2B:34:51:C1:EE:A4:54:1C:9B:BF:BB</code></pre>
+
+<h2 id="engine">تحديث المحرك والاسترجاع</h2>
+<p>yt-dlp بيتحدث وقت التشغيل، مش بإعادة بناء التطبيق. ده قرار جوهري: المواقع بتتغير كل أسبوع، وyt-dlp بينشر إصلاحات extractor أكتر بكتير من إصدارات التطبيقات.</p>
+<h3>مسار التحديث</h3>
+<ol class="steps">
+  <li><strong>الفحص:</strong> <code>OfficialComponentUpdateManager</code> بيقرا قنوات الإصدار الرسمية. <code>ComponentUpdateWorker</code> بيشغّل الفحص في الخلفية مرة كل يوم، وبس لما ميكونش فيه تنزيل شغّال، ولو إعداد Wi-Fi فقط سامح.</li>
+  <li><strong>التنزيل:</strong> باينري <code>yt-dlp</code> من آخر إصدار رسمي على GitHub، في ملف staging، ومعاه دعم الاستكمال.</li>
+  <li><strong>التحقق:</strong> SHA-256 المنشور مع الإصدار، وشكل الملف إنه فعلًا yt-dlp قابل للتنفيذ.</li>
+  <li><strong>التركيب:</strong> النسخ لمجلد yt-dlp بتاع المحرك، والنسخة القديمة بتتحفظ كـbackup، والاستبدال بيحصل بشكل ذرّي.</li>
+  <li><strong>فحص السلامة:</strong> التطبيق بيسأل المحرك عن نسخته. لو الفحص فشل، الـbackup بيرجع مكانه، والتطبيق بيقول للمستخدم إن ده حصل، والفشل بيتكتب في سجل التحديثات.</li>
+</ol>
+<p>وفيه رفض مقصود للتحديث في حالتين: لما المحرك نفسه مش قادر يبدأ، ولما ميكونش فيه نسخة قابلة للاسترجاع من yt-dlp الحالي. التحديث اللي ملوش طريق رجوع مش تحديث، ده مقامرة.</p>
+<p>والاسترجاع اليدوي موجود كمان: الإعدادات → التحديثات → «استرجاع آخر تحديث»، وبيشتغل طول ما فيه backup.</p>
+
+<h3>ليه باقي المكونات مش بتتحدث كده</h3>
+<p>yt-dlp بيبدأ بـ<code>--remote-components ejs:github</code>، فبيجيب مكونات تحديات JavaScript من قناته وقت التشغيل. لكن CPython وFFmpeg وQuickJS مكتبات أصلية جوّا الـAPK، وبتتغير بس مع إصدار تطبيق موقّع، لأن أندرويد مش بيسمح لتطبيق يستبدل تنفيذياته هو نفسه. أي ميزة بتفترض عكس كده هتشتغل على جهازك وتفشل عند المستخدمين.</p>
+
+<h2 id="site">الموقع والأصول</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>الحاجة</th><th>فين</th></tr></thead>
+  <tbody>
+    <tr><td>الموقع</td><td><a href="https://github.com/ziaddotdev/loaders-site" class="ltr">ziaddotdev/loaders-site</a> — HTML وCSS وJS عادي، من غير build step، و<code>.nojekyll</code> عشان GitHub Pages يخدم الملفات زي ما هي</td></tr>
+    <tr><td>الدومين</td><td><code>CNAME</code> في نفس الريبو، وهو اللي بيربط <code>loaders.ziad.devs.li</code> بالـPages</td></tr>
+    <tr><td>الصفحة دي</td><td><code>docs/</code> في نفس الريبو، وتتنشر على <code>/docs</code> تلقائيًا مع أي commit</td></tr>
+    <tr><td>أصول التطبيق</td><td><code>app/src/main/assets/</code> — نص الرخصة <code>LICENSE</code> و<code>LICENSE-ar.md</code>، وقائمة التراخيص <code>licenses.json</code></td></tr>
+    <tr><td>النصوص</td><td><code>app/src/main/res/values/strings.xml</code> و<code>values-ar/strings.xml</code>، ومفتاح ناقص في أي منهم بيكسر البيلد</td></tr>
+  </tbody>
+</table>
+</div>
+<p>مفيش web client جوّا التطبيق: المتصفح هو WebView بيتحمّل صفحات المواقع زي ما هي، والـJS اللي بيشتغل هو JS الموقع نفسه. الإضافة الوحيدة من ناحية التطبيق هي تحويل الصفحة الحالية للمحرك.</p>
+
+<h2 id="feature">إضافة ميزة بأمان</h2>
+<p>الميزة بتتنشر للناس عن طريق نسخة جديدة موقّعة، واللي بيحدّثها ليهم هو مسار التحديث. عشان كده الشيك ليست دي مش رفاهية:</p>
+<ul>
+  <li><strong>متلمسش التوقيع ولا التغليف.</strong> <code>signingConfigs</code>، و<code>useLegacyPackaging</code>، والـ<code>RELEASE_CERT_SHA256</code> — دول تلاتة لو اتغيروا، التحديثات بتقف عند الناس.</li>
+  <li><strong>اشتغل من ورا العقد.</strong> أي حاجة جديدة بتتنزّل تعدّي على <code>DownloadEngine</code> و<code>FormatSelectionRules</code>. لو الشاشة بتحسب الصيغ بنفسها، هتختلف عن الشيت وهتبقى باج.</li>
+  <li><strong>ارفع <code>versionCode</code> مع أي تغيير بتشحنه.</strong> <code>versionName</code> اللي في البيلد لازم يطابق مدخل الـworkflow، وإلا الـrelease بيفشل قبل ما يبني.</li>
+  <li><strong>اختبر نسخة release على جهاز</strong> لأي حاجة بتلمس المحرك أو التحديثات أو العمل في الخلفية. الـdebug build مش بديل، لأن R8 والتوقيع بيتغيروا في الـrelease.</li>
+  <li><strong>متحاولش تخلي التطبيق يحدّث تنفيذياته.</strong> اللي بيتحدث وقت التشغيل هو yt-dlp بس، وده اللي بيحمي التطبيق من سياسات أندرويد.</li>
+  <li><strong>أضف النصوص بالعربي والإنجليزي مع بعض.</strong> الشاشة اللي فيها نص ناقص بتطلع بمفتاح مش مترجم.</li>
+  <li><strong>لو الميزة جديدة للمستخدم،</strong> ضيفها في <code>CHANGELOG.md</code> وفي وصف المتجر، وحدّث الصفحة دي لو غيّرت سلوك موثّق.</li>
+</ul>
+
+<h2 id="tests">الاختبارات</h2>
+<p>اختبارات الوحدة بتشتغل على الـJVM بـRobolectric (<code>./gradlew :app:testDebugUnitTest</code>)، وبتغطي:</p>
+<ul>
+  <li>التحقق من الروابط وتوجيهها (<code>PlatformRouter</code>، حراسة الشبكة).</li>
+  <li><code>FormatSelectionRules</code>، بما فيها حالة الفيديو الصامت وحالة دمج مسارين.</li>
+  <li>تحويل أكواد الأخطاء لرسائل.</li>
+  <li>فحص المسارات في FFmpeg.</li>
+  <li>فرض SHA-256 ومسار الاسترجاع في التحديثات.</li>
+  <li>سياسة روابط المتصفح، وطرد التبويبات، وتنقية السجل، وقواعد المفضلة، وحاوية التطبيق.</li>
+</ul>
+<p>اللي <em>مش</em> مغطى آليًا هو الاستخراج الحقيقي من مواقع حقيقية، لأن ده بيتوقف على الموقع نفسه ومنطقتك وحالة الحساب. بيتحقق منه باليد على جهاز، و<code>docs/PLATFORMS.md</code> في الريبو بيسجّل اللي اتجرب فعلًا واللي لأ.</p>
+<div class="warn">
+  <p><strong>قبل أي إصدار:</strong> ثبّت نسخة release موقّعة، الصق رابط، نزّل 720p، وتأكد إن الملف بيتشغّل بصوت. ده أسرع اختبار بيكشف مشاكل التغليف والتوقيع والدمج في نفس الوقت.</p>
+</div>
+
+</main>
+</div>
+
+<footer class="foot">
+  <span>LOADERS 1.2.0 · GPL-3.0-or-later</span>
+  <span><a href="/docs/guide/">دليل الاستخدام</a> · <a href="https://github.com/ziaddotdev/loaders-media-collector">المستودع</a> · <a href="/">الموقع</a></span>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Keep the Android section of the LOADERS site in step with the latest GitHub release.
+
+Reads https://api.github.com/repos/ziaddotdev/loaders-media-collector/releases/latest, and when the
+page still shows an older version it rewrites the version, date, size, SHA-256, download links and
+adds a history entry. Nothing else on the page is touched. Run with --check to report only.
+"""
+from __future__ import annotations
+
+import hashlib
+import html
+import json
+import re
+import sys
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+REPO = "ziaddotdev/loaders-media-collector"
+INDEX = Path(__file__).resolve().parent.parent / "index.html"
+API = f"https://api.github.com/repos/{REPO}/releases/latest"
+APK_NAME = "app-release.apk"
+
+
+def fetch_json(url: str) -> dict:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "loaders-site-sync",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+def apk_sha256(url: str) -> str:
+    digest = hashlib.sha256()
+    request = urllib.request.Request(url, headers={"User-Agent": "loaders-site-sync"})
+    with urllib.request.urlopen(request, timeout=600) as response:
+        while True:
+            chunk = response.read(1 << 20)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def human_date(iso: str) -> str:
+    parsed = datetime.strptime(iso[:10], "%Y-%m-%d")
+    return f"{parsed.day} {parsed.strftime('%B %Y')}"
+
+
+def size_mb(size_bytes: int) -> str:
+    return f"{round(size_bytes / 1_000_000)} MB"
+
+
+def current_version(page: str) -> str | None:
+    match = re.search(r'<h2 class="sec-title">Version (\d+\.\d+\.\d+)</h2>', page)
+    return match.group(1) if match else None
+
+
+def summarize(body: str) -> str:
+    text = (body or "").strip()
+    if not text or "Full Changelog" in text.splitlines()[0]:
+        return "See the release notes for everything this version changes."
+    first = " ".join(line for line in text.splitlines() if line.strip() and not line.startswith("#"))
+    return html.escape(first[:400], quote=False)
+
+
+def main() -> int:
+    check_only = "--check" in sys.argv
+    page = INDEX.read_text(encoding="utf-8")
+    release = fetch_json(API)
+    version = release["tag_name"].lstrip("v")
+    if current_version(page) == version:
+        print(f"page already shows {version}")
+        return 0
+
+    assets = {asset["name"]: asset for asset in release.get("assets", [])}
+    apk = assets.get(APK_NAME)
+    if apk is None:
+        print(f"release {version} has no {APK_NAME}", file=sys.stderr)
+        return 1
+    date = human_date(release.get("published_at") or release["created_at"])
+    size = size_mb(apk["size"])
+    print(f"updating page to {version} ({date}, {size}, {apk['size']} bytes)")
+    if check_only:
+        return 0
+    digest = apk_sha256(apk["browser_download_url"])
+
+    page = re.sub(
+        r"Version \d+\.\d+\.\d+(, Android 7\.0\+)",
+        f"Version {version}\\1",
+        page,
+    )
+    page = re.sub(r'<h2 class="sec-title">Version \d+\.\d+\.\d+</h2>',
+                  f'<h2 class="sec-title">Version {version}</h2>', page, count=1)
+    page = re.sub(
+        r'<p class="cta-note">\d+ MB (&middot; Android 7\.0 \(API 24\)\+)',
+        f'<p class="cta-note">{size} \\1',
+        page,
+        count=1,
+    )
+    page = re.sub(
+        r'<p class="specs">Version \d+\.\d+\.\d+ &middot; released [^&]+&middot; \d+ MB &middot; Android 7\.0 \(API 24\) or newer',
+        f'<p class="specs">Version {version} &middot; released {date} &middot; {size} &middot; Android 7.0 (API 24) or newer',
+        page,
+        count=1,
+    )
+    page = re.sub(r"(<p class=\"hash\">SHA-256 of app-release\.apk\s*<code>)[0-9a-f]{64}(</code>)",
+                  f"\\g<1>{digest}\\g<2>", page, count=1)
+    page = re.sub(r"https://www\.virustotal\.com/gui/file/[0-9a-f]{64}",
+                  f"https://www.virustotal.com/gui/file/{digest}", page, count=1)
+    page = re.sub(r"<span>LOADERS \d+\.\d+\.\d+ &middot; GPL-3\.0-or-later</span>",
+                  f"<span>LOADERS {version} &middot; GPL-3.0-or-later</span>", page, count=1)
+    page = re.sub(r'<h2 class="sec-title">What \d+\.\d+\.\d+ does</h2>',
+                  f'<h2 class="sec-title">What {version} does</h2>', page, count=1)
+
+    entry = (
+        "      <li>\n"
+        f'        <div class="v-head"><span class="title-medium">{version}</span> '
+        f'<span class="body-medium v-date">{date}</span></div>\n'
+        f'        <p class="body-medium">{summarize(release.get("body"))}</p>\n'
+        f'        <p class="body-medium v-links"><a class="with-icon" '
+        f'href="https://github.com/{REPO}/releases/tag/v{version}">'
+        '<svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-description"/></svg>'
+        f'Release notes for {version}</a> &middot; '
+        f'<a href="https://github.com/{REPO}/releases/latest/download/{APK_NAME}">{APK_NAME}</a></p>\n'
+        "      </li>\n"
+    )
+    page = page.replace(
+        '    <ol class="versions" id="version-list" data-source="static">\n',
+        '    <ol class="versions" id="version-list" data-source="static">\n' + entry,
+        1,
+    )
+
+    INDEX.write_text(page, encoding="utf-8")
+    print(f"page updated: {version}, {date}, {size}, sha256 {digest}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

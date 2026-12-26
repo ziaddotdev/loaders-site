@@ -1,0 +1,35 @@
+name: Sync Android release
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-android
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sync the Android section with the latest release
+        run: python3 scripts/sync_android_release.py
+      - name: Commit and push when the page changed
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "index.html already current"
+            exit 0
+          fi
+          git config user.name "loaders-site-sync"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Android: sync the release section with the latest GitHub release"
+          git push

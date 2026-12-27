@@ -80,7 +80,6 @@
       <div>
         <div class="title-row">
           <h1 class="hero-name with-mark"><img class="app-mark" src="/l-mark.svg" alt="" width="52" height="52" decoding="async">LOADERS</h1>
-          <span class="verify" data-repo="ziaddotdev/loaders-media-collector"></span>
         </div>
       </div>
       <div class="hero-side">
@@ -114,8 +113,8 @@
       <p class="hash">SHA-256 of app-release.apk
         <code>cd37865b8f79e368c63e81e553a60d9d833350a0b4977e283ed384b864df3403</code>
       </p>
+      <p class="scan"><svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-verified_user"/></svg><span>VirusTotal: <a href="https://www.virustotal.com/gui/file/cd37865b8f79e368c63e81e553a60d9d833350a0b4977e283ed384b864df3403">0 of 63 engines flagged it</a></span></p>
       <p class="after">Check it with <code>sha256sum app-release.apk</code> before installing.<br>
-        <svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-verified_user"/></svg> VirusTotal: <a href="https://www.virustotal.com/gui/file/cd37865b8f79e368c63e81e553a60d9d833350a0b4977e283ed384b864df3403">report for this build</a> &middot;
         All releases and release notes: <a href="https://github.com/ziaddotdev/loaders-media-collector/releases">github.com/ziaddotdev/loaders-media-collector/releases</a></p>
     </div>
   </section>
@@ -140,14 +139,86 @@
       <p class="hash">SHA-256 of LOADERS-windows-x64.zip
         <code>1c9e67963bac5887125a8dbc8245c5c23db4d4a1463e0ba446a62c4327e45772</code>
       </p>
+      <p class="after scan-note"><svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-gpp_maybe"/></svg><span>Windows SmartScreen may warn about this build: it is new and is not signed with a commercial code-signing certificate, so Windows has no publisher to vouch for it yet. That is expected. Check the SHA-256 and the VirusTotal result above, then choose <b>More info</b> &rarr; <b>Run anyway</b>.</span></p>
     </div>
 
     <div class="cta-row">
       <a class="btn-filled" href="https://github.com/ziaddotdev/loaders-desktop-releases/releases/latest/download/LOADERS-windows-x64.msi">
         <svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
-        <span>Download for Windows</span>
+        <span>Download the installer</span>
       </a>
-      <p class="cta-note">101 MB zip &middot; Windows 10/11, 64-bit &middot; no Java needed</p>
+      <a class="btn-tonal" href="https://github.com/ziaddotdev/loaders-desktop-releases/releases/latest/download/LOADERS-windows-x64.zip">
+        <svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
+        <span>App folder zip</span>
+      </a>
+      <p class="cta-note">MSI 102 MB &middot; zip 101 MB &middot; Windows 10/11, 64-bit &middot; no Java needed</p>
+    </div>
+  </section>
+
+  <section class="sec" id="linux">
+    <div class="sec-head">
+      <p class="eyebrow">Linux</p>
+      <h2 class="sec-title">Version 0.7.6 for Linux</h2>
+    </div>
+
+    <p class="body-large">The same desktop app for x86-64 Linux, in the two package formats the distributions use: a .deb for Debian and Ubuntu, and an .rpm for Fedora and RHEL. Extraction runs on the machine through yt-dlp and FFmpeg. No account, no backend, no analytics.</p>
+
+    <div class="panel reveal">
+      <p class="specs">Version 0.7.6 &middot; released 26 December 2026 &middot; 236 MB deb &middot; 270 MB rpm &middot; x86-64</p>
+      <p class="install"><strong>How to install:</strong> download the package for your distribution and install it with your package manager, for example <code>sudo apt install ./LOADERS-linux-x64.deb</code> on Debian or Ubuntu, or <code>sudo dnf install ./LOADERS-linux-x64.rpm</code> on Fedora or RHEL.</p>
+      <p class="after">Free software under GPL-3.0. The full source is in <a href="https://github.com/ziaddotdev/loaders-desktop">this repository</a>.</p>
+      <p class="hash">SHA-256 of LOADERS-linux-x64.deb
+        <code>cea4adb8d7d1cc7d5949a07d7db4c20ea700b9e03f2c84b6fd923f2a0cd67968</code>
+      </p>
+      <p class="hash">SHA-256 of LOADERS-linux-x64.rpm
+        <code>568f6e3f5c21dc525ffb2ae5696f0bfedcc000c218b1b73347c5080af54ff626</code>
+      </p>
+    </div>
+
+    <div class="cta-row">
+      <a class="btn-filled" href="https://github.com/ziaddotdev/loaders-desktop-releases/releases/download/v0.7.6/LOADERS-linux-x64.deb">
+        <svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
+        <span>Download .deb</span>
+      </a>
+      <a class="btn-tonal" href="https://github.com/ziaddotdev/loaders-desktop-releases/releases/download/v0.7.6/LOADERS-linux-x64.rpm">
+        <svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
+        <span>Download .rpm</span>
+      </a>
+      <p class="cta-note">236 MB deb &middot; 270 MB rpm &middot; x86-64</p>
+    </div>
+  </section>
+
+  <section class="sec" id="cli">
+    <div class="sec-head">
+      <p class="eyebrow">CLI</p>
+      <h2 class="sec-title">The headless CLI</h2>
+    </div>
+
+    <p class="body-large">The same engine with no window: a command-line build for scripts and servers, on Linux x86-64 and Windows x86-64. Version 0.7.6.</p>
+
+    <div class="panel reveal">
+      <p class="specs">Version 0.7.6 &middot; released 26 December 2026 &middot; 25 MB tar.gz &middot; 22 MB zip &middot; Linux x86-64 and Windows x86-64</p>
+      <p class="install"><strong>How to install:</strong> unpack the archive for your platform and run the binary inside. Nothing else has to be installed first.</p>
+      <p class="after">The Docker image is built and tested in CI on the same commit; it is not published to a registry yet.</p>
+      <p class="after">Free software under GPL-3.0. The full source is in <a href="https://github.com/ziaddotdev/loaders-desktop">this repository</a>.</p>
+      <p class="hash">SHA-256 of LOADERS-cli-0.7.6-linux-x64.tar.gz
+        <code>452f3be393437b943d96c3a138f7467640ba828ddd169a69af0115224829f3a9</code>
+      </p>
+      <p class="hash">SHA-256 of LOADERS-cli-0.7.6-windows-x64.zip
+        <code>fbfcec8ffdf163a9c1311732bee6a85b92eb95a52aa55aa38569ab1f250509a1</code>
+      </p>
+    </div>
+
+    <div class="cta-row">
+      <a class="btn-filled" href="https://github.com/ziaddotdev/loaders-desktop-releases/releases/download/v0.7.6/LOADERS-cli-0.7.6-linux-x64.tar.gz">
+        <svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
+        <span>CLI for Linux</span>
+      </a>
+      <a class="btn-tonal" href="https://github.com/ziaddotdev/loaders-desktop-releases/releases/download/v0.7.6/LOADERS-cli-0.7.6-windows-x64.zip">
+        <svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
+        <span>CLI for Windows</span>
+      </a>
+      <p class="cta-note">25 MB tar.gz &middot; 22 MB zip &middot; unpack and run</p>
     </div>
   </section>
 
@@ -212,6 +283,38 @@
         <img src="/shot-settings.jpg" alt="LOADERS Settings screen with appearance and language, downloads and storage, updates, and the licence" width="720" height="1600" loading="lazy" decoding="async">
         <figcaption>Settings: appearance and language, downloads and storage, updates, licence.</figcaption>
       </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================================
+       Walkthrough: screenshots of the app in use.
+
+       EMPTY ON PURPOSE. Ziad sends the images himself, so nothing is drawn here
+       until they arrive and the section carries `hidden`, which keeps the page
+       exactly as it is today. Do not publish stock or mock-up screenshots.
+
+       To fill it (the same steps are in SHOTS.md at the repo root):
+         1. put the files in /shots/ next to the existing shot-*.jpg
+            (JPEG, 720 x 1600, under ~300 KB each),
+         2. copy the <figure> block below for each image, in the order a new
+            user meets the app,
+         3. delete `hidden` from the <section> and from the <div class="shots">
+            once at least one figure is in.
+       Any <img> inside a .shots grid opens at full size on click, so the new
+       images get that behaviour without extra markup.
+       ============================================================================ -->
+  <section class="sec" id="walkthrough" hidden>
+    <div class="sec-head">
+      <p class="eyebrow">Walkthrough</p>
+      <h2 class="sec-title">How it works</h2>
+    </div>
+    <div class="shots" id="walkthrough-grid" hidden>
+      <!--
+      <figure>
+        <img src="/shots/01-paste-a-link.jpg" alt="LOADERS with a media link pasted in the field" width="720" height="1600" loading="lazy" decoding="async">
+        <figcaption>Paste a link and the formats the source returns appear.</figcaption>
+      </figure>
+      -->
     </div>
   </section>
 
@@ -303,7 +406,7 @@
 </div>
 
 <script src="/cards.js" defer></script>
-<script src="/verify.js" defer></script>
 <script src="/motion.js" defer></script>
+<script src="/shots.js" defer></script>
 </body>
 </html>

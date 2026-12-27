@@ -21,6 +21,18 @@ INDEX = Path(__file__).resolve().parent.parent / "index.html"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 APK_NAME = "app-release.apk"
 
+# The history is a product record, not a build log: an entry only earns its place with a real note.
+# GitHub's generated "Full Changelog" body and a version bump for the in-app updater are not notes.
+HISTORY_LIMIT = 6
+NOISE = re.compile(
+    r"see the release notes for everything this version changes"
+    r"|version bump"
+    r"|bump(ed)? (the )?version"
+    r"|\btest release\b"
+    r"|no functional changes",
+    re.IGNORECASE,
+)
+
 
 def fetch_json(url: str) -> dict:
     request = urllib.request.Request(
@@ -60,21 +72,63 @@ def current_version(page: str) -> str | None:
     return match.group(1) if match else None
 
 
-def summarize(body: str) -> str:
+def has_real_note(text: str) -> bool:
+    """True when the words say something about the release rather than just its existence."""
+    cleaned = " ".join((text or "").split())
+    if not cleaned:
+        return False
+    return NOISE.search(cleaned) is None
+
+
+def summarize(body: str) -> str | None:
+    """The release's own first line, or None when it carries nothing worth a history entry."""
     text = (body or "").strip()
-    if not text or "Full Changelog" in text.splitlines()[0]:
-        return "See the release notes for everything this version changes."
-    first = " ".join(line for line in text.splitlines() if line.strip() and not line.startswith("#"))
+    lines = [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
+    if not lines:
+        return None
+    if "Full Changelog" in lines[0] and len(lines) == 1:
+        return None
+    first = " ".join(lines)
+    if not has_real_note(first):
+        return None
     return html.escape(first[:400], quote=False)
+
+
+def prune_history(page: str, limit: int = HISTORY_LIMIT) -> str:
+    """Drop entries with no real note and keep the newest `limit` of the rest."""
+    start = page.find('<ol class="versions"')
+    if start == -1:
+        return page
+    open_end = page.find(">", start) + 1
+    close = page.find("</ol>", open_end)
+    if open_end == -1 or close == -1:
+        return page
+    block = page[open_end:close]
+    entries = re.findall(r"<li>.*?</li>", block, re.DOTALL)
+    kept = []
+    for entry in entries:
+        body = re.search(r'<p class="body-medium">(.*?)</p>', entry, re.DOTALL)
+        text = html.unescape(body.group(1)) if body else ""
+        if has_real_note(text):
+            kept.append(entry.strip())
+    kept = kept[:limit]
+    rebuilt = "\n" + "".join(f"      {entry}\n" for entry in kept) + "    "
+    return page[:open_end] + rebuilt + page[close:]
 
 
 def main() -> int:
     check_only = "--check" in sys.argv
-    page = INDEX.read_text(encoding="utf-8")
+    original = INDEX.read_text(encoding="utf-8")
+    # Pruning runs every time, so a page that already carries build-log entries is cleaned up
+    # without waiting for the next release.
+    page = prune_history(original)
     release = fetch_json(API)
     version = release["tag_name"].lstrip("v")
     if current_version(page) == version:
         print(f"page already shows {version}")
+        if not check_only and page != original:
+            INDEX.write_text(page, encoding="utf-8")
+            print("release history pruned to the entries with real notes")
         return 0
 
     assets = {asset["name"]: asset for asset in release.get("assets", [])}
@@ -117,23 +171,28 @@ def main() -> int:
     page = re.sub(r'<h2 class="sec-title">What \d+\.\d+\.\d+ does</h2>',
                   f'<h2 class="sec-title">What {version} does</h2>', page, count=1)
 
-    entry = (
-        "      <li>\n"
-        f'        <div class="v-head"><span class="title-medium">{version}</span> '
-        f'<span class="body-medium v-date">{date}</span></div>\n'
-        f'        <p class="body-medium">{summarize(release.get("body"))}</p>\n'
-        f'        <p class="body-medium v-links"><a class="with-icon" '
-        f'href="https://github.com/{REPO}/releases/tag/v{version}">'
-        '<svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-description"/></svg>'
-        f'Release notes for {version}</a> &middot; '
-        f'<a href="https://github.com/{REPO}/releases/latest/download/{APK_NAME}">{APK_NAME}</a></p>\n'
-        "      </li>\n"
-    )
-    page = page.replace(
-        '    <ol class="versions" id="version-list" data-source="static">\n',
-        '    <ol class="versions" id="version-list" data-source="static">\n' + entry,
-        1,
-    )
+    note = summarize(release.get("body"))
+    if note is None:
+        print(f"{version} has no note of its own, so the history stays as it is")
+    else:
+        entry = (
+            "      <li>\n"
+            f'        <div class="v-head"><span class="title-medium">{version}</span> '
+            f'<span class="body-medium v-date">{date}</span></div>\n'
+            f'        <p class="body-medium">{note}</p>\n'
+            f'        <p class="body-medium v-links"><a class="with-icon" '
+            f'href="https://github.com/{REPO}/releases/tag/v{version}">'
+            '<svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-description"/></svg>'
+            f'Release notes for {version}</a> &middot; '
+            f'<a href="https://github.com/{REPO}/releases/latest/download/{APK_NAME}">{APK_NAME}</a></p>\n'
+            "      </li>\n"
+        )
+        page = page.replace(
+            '    <ol class="versions" id="version-list" data-source="static">\n',
+            '    <ol class="versions" id="version-list" data-source="static">\n' + entry,
+            1,
+        )
+        page = prune_history(page)
 
     INDEX.write_text(page, encoding="utf-8")
     print(f"page updated: {version}, {date}, {size}, sha256 {digest}")

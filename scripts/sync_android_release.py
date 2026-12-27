@@ -215,8 +215,11 @@ def main() -> int:
     )
     page = re.sub(r"(<p class=\"hash\">SHA-256 of app-release\.apk\s*<code>)[0-9a-f]{64}(</code>)",
                   f"\\g<1>{digest}\\g<2>", page, count=1)
-    page = re.sub(r"https://www\.virustotal\.com/gui/file/[0-9a-f]{64}",
-                  f"https://www.virustotal.com/gui/file/{digest}", page, count=1)
+    # A new build has not been scanned, so the old line goes rather than pointing the
+    # old count at the new hash: a scan claim must name the file it was run on.
+    page, dropped = re.subn(r'[ \t]*<p class="scan">.*?</p>\n', "", page, count=1, flags=re.DOTALL)
+    if dropped:
+        print("removed the previous VirusTotal line: the new build needs its own scan")
     page = re.sub(r"<span>LOADERS \d+\.\d+\.\d+ &middot; GPL-3\.0-or-later</span>",
                   f"<span>LOADERS {version} &middot; GPL-3.0-or-later</span>", page, count=1)
     page = re.sub(r'<h2 class="sec-title">What \d+\.\d+\.\d+ does</h2>',

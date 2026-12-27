@@ -81,17 +81,62 @@ def has_real_note(text: str) -> bool:
 
 
 def summarize(body: str) -> str | None:
-    """The release's own first line, or None when it carries nothing worth a history entry."""
+    """The release's opening paragraph, or None when it says nothing worth a history entry."""
     text = (body or "").strip()
-    lines = [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
-    if not lines:
+    if not text:
         return None
-    if "Full Changelog" in lines[0] and len(lines) == 1:
+    paragraph: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            if paragraph:
+                break
+            continue
+        if stripped.startswith("#"):
+            continue
+        paragraph.append(stripped)
+    if not paragraph:
         return None
-    first = " ".join(lines)
+    if len(paragraph) == 1 and "Full Changelog" in paragraph[0]:
+        return None
+    first = " ".join(paragraph)
     if not has_real_note(first):
         return None
     return html.escape(first[:400], quote=False)
+
+
+def history_entry(version: str, date: str, note: str) -> str:
+    return (
+        "      <li>\n"
+        f'        <div class="v-head"><span class="title-medium">{version}</span> '
+        f'<span class="body-medium v-date">{date}</span></div>\n'
+        f'        <p class="body-medium">{note}</p>\n'
+        f'        <p class="body-medium v-links"><a class="with-icon" '
+        f'href="https://github.com/{REPO}/releases/tag/v{version}">'
+        '<svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-description"/></svg>'
+        f'Release notes for {version}</a> &middot; '
+        f'<a href="https://github.com/{REPO}/releases/latest/download/{APK_NAME}">{APK_NAME}</a></p>\n'
+        "      </li>\n"
+    )
+
+
+def has_entry(page: str, version: str) -> bool:
+    """True only when the version is already one of the history entries, not just on the page."""
+    start = page.find('<ol class="versions"')
+    if start == -1:
+        return False
+    close = page.find("</ol>", start)
+    if close == -1:
+        return False
+    return f'<span class="title-medium">{version}</span>' in page[start:close]
+
+
+def insert_entry(page: str, entry: str) -> str:
+    return page.replace(
+        '    <ol class="versions" id="version-list" data-source="static">\n',
+        '    <ol class="versions" id="version-list" data-source="static">\n' + entry,
+        1,
+    )
 
 
 def prune_history(page: str, limit: int = HISTORY_LIMIT) -> str:
@@ -126,9 +171,15 @@ def main() -> int:
     version = release["tag_name"].lstrip("v")
     if current_version(page) == version:
         print(f"page already shows {version}")
+        if not has_entry(page, version):
+            note = summarize(release.get("body"))
+            if note is not None:
+                date = human_date(release.get("published_at") or release["created_at"])
+                page = prune_history(insert_entry(page, history_entry(version, date, note)))
+                print(f"added {version} to the history from its release notes")
         if not check_only and page != original:
             INDEX.write_text(page, encoding="utf-8")
-            print("release history pruned to the entries with real notes")
+            print("release history updated")
         return 0
 
     assets = {asset["name"]: asset for asset in release.get("assets", [])}
@@ -175,24 +226,7 @@ def main() -> int:
     if note is None:
         print(f"{version} has no note of its own, so the history stays as it is")
     else:
-        entry = (
-            "      <li>\n"
-            f'        <div class="v-head"><span class="title-medium">{version}</span> '
-            f'<span class="body-medium v-date">{date}</span></div>\n'
-            f'        <p class="body-medium">{note}</p>\n'
-            f'        <p class="body-medium v-links"><a class="with-icon" '
-            f'href="https://github.com/{REPO}/releases/tag/v{version}">'
-            '<svg class="ms ico" aria-hidden="true" focusable="false"><use href="#i-description"/></svg>'
-            f'Release notes for {version}</a> &middot; '
-            f'<a href="https://github.com/{REPO}/releases/latest/download/{APK_NAME}">{APK_NAME}</a></p>\n'
-            "      </li>\n"
-        )
-        page = page.replace(
-            '    <ol class="versions" id="version-list" data-source="static">\n',
-            '    <ol class="versions" id="version-list" data-source="static">\n' + entry,
-            1,
-        )
-        page = prune_history(page)
+        page = prune_history(insert_entry(page, history_entry(version, date, note)))
 
     INDEX.write_text(page, encoding="utf-8")
     print(f"page updated: {version}, {date}, {size}, sha256 {digest}")

@@ -215,11 +215,33 @@ def main() -> int:
     )
     page = re.sub(r"(<p class=\"hash\">SHA-256 of app-release\.apk\s*<code>)[0-9a-f]{64}(</code>)",
                   f"\\g<1>{digest}\\g<2>", page, count=1)
-    # A new build has not been scanned, so the old line goes rather than pointing the
-    # old count at the new hash: a scan claim must name the file it was run on.
-    page, dropped = re.subn(r'[ \t]*<p class="scan">.*?</p>\n', "", page, count=1, flags=re.DOTALL)
-    if dropped:
-        print("removed the previous VirusTotal line: the new build needs its own scan")
+    # A new build has not been scanned. The line is rewritten rather than dropped: the page must
+    # never carry a count for a file it was not run on, and it must never lose the row either —
+    # a missing row reads as "no scan exists", and that is how a release went out with no line at
+    # all. It says "not scanned yet" against the new hash until a scan replaces it.
+    pending_line = (
+        '      <p class="scan"><svg class="ms ico" aria-hidden="true" focusable="false">'
+        '<use href="#i-gpp_maybe"/></svg><span>VirusTotal: '
+        f'<a href="https://www.virustotal.com/gui/file/{digest}">not scanned yet</a>'
+        f' &mdash; version {version}</span></p>\n'
+    )
+    page, replaced = re.subn(
+        r'[ \t]*<p class="scan">.*?</p>\n',
+        pending_line,
+        page,
+        count=1,
+        flags=re.DOTALL,
+    )
+    if replaced:
+        print("the VirusTotal line now says the new build is not scanned yet")
+    else:
+        hash_block = f'<code>{digest}</code>\n      </p>\n'
+        if hash_block in page:
+            page = page.replace(hash_block, hash_block + pending_line, 1)
+            print("added a VirusTotal line for the new build")
+        else:
+            print("no hash block to attach a VirusTotal line to", file=sys.stderr)
+            return 1
     page = re.sub(r"<span>LOADERS \d+\.\d+\.\d+ &middot; GPL-3\.0-or-later</span>",
                   f"<span>LOADERS {version} &middot; GPL-3.0-or-later</span>", page, count=1)
     page = re.sub(r'<h2 class="sec-title">What \d+\.\d+\.\d+ does</h2>',

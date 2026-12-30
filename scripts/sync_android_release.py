@@ -20,6 +20,7 @@ REPO = "ziaddotdev/loaders-media-collector"
 INDEX = Path(__file__).resolve().parent.parent / "index.html"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 APK_NAME = "app-release.apk"
+EMULATOR_APK_NAME = "app-release-x86_64-emulator-only.apk"
 
 # The history is a product record, not a build log: an entry only earns its place with a real note.
 # GitHub's generated "Full Changelog" body and a version bump for the in-app updater are not notes.
@@ -242,6 +243,40 @@ def main() -> int:
         else:
             print("no hash block to attach a VirusTotal line to", file=sys.stderr)
             return 1
+    # The emulator build is attached to the same release and deserves the same two lines: its
+    # hash and its own scan row. Left alone, the row would keep a count from an older build after
+    # the next release, which is exactly the stale claim the main row is reset to avoid.
+    emulator = assets.get(EMULATOR_APK_NAME)
+    if emulator is not None:
+        emulator_digest = apk_sha256(emulator["browser_download_url"])
+        emulator_hash_block = (
+            '      <p class="hash">SHA-256 of app-release-x86_64-emulator-only.apk\n'
+            f'        <code>{emulator_digest}</code>\n      </p>\n'
+        )
+        page = re.sub(
+            r"(<p class=\"hash\">SHA-256 of app-release-x86_64-emulator-only\.apk\s*<code>)[0-9a-f]{64}(</code>)",
+            f"\\g<1>{emulator_digest}\\g<2>",
+            page,
+            count=1,
+        )
+        emulator_pending = (
+            '      <p class="scan"><svg class="ms ico" aria-hidden="true" focusable="false">'
+            '<use href="#i-gpp_maybe"/></svg><span>VirusTotal: '
+            f'<a href="https://www.virustotal.com/gui/file/{emulator_digest}">not scanned yet</a>'
+            f' &mdash; x86_64 emulator build, version {version}</span></p>\n'
+        )
+        emulator_row = re.compile(
+            r'(<p class="hash">SHA-256 of app-release-x86_64-emulator-only\.apk.*?</p>\n)'
+            r'([ \t]*<p class="scan">.*?</p>\n)',
+            re.DOTALL,
+        )
+        page, emulator_rows = emulator_row.subn(lambda m: m.group(1) + emulator_pending, page, count=1)
+        if emulator_rows:
+            print("the emulator build's VirusTotal line now says it is not scanned yet")
+        else:
+            page = page.replace(pending_line, pending_line + emulator_hash_block + emulator_pending, 1)
+            print("added a hash and a VirusTotal line for the emulator build")
+
     page = re.sub(r"<span>LOADERS \d+\.\d+\.\d+ &middot; GPL-3\.0-or-later</span>",
                   f"<span>LOADERS {version} &middot; GPL-3.0-or-later</span>", page, count=1)
     page = re.sub(r'<h2 class="sec-title">What \d+\.\d+\.\d+ does</h2>',
